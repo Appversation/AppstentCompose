@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.10.4-rc.1
+## 1.10.4 — 2026-11-28
 
 - Add entrance delay, physical slide direction and distance, four easing curves, and synchronized fade and slide.
 - Restart the delay and animation together when replaying entrance motion in Preview.

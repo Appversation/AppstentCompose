@@ -22,22 +22,29 @@ private fun propertyCandidates(keyName: String): List<String> {
     return listOf(canonicalKey) + canonicalPropertyAliases[canonicalKey].orEmpty()
 }
 
+private val descriptorObjectKeys = setOf("triggerView", "overlayView", "overlay_view", "tabContent", "icon")
+private val descriptorArrayKeys = setOf("views", "toolbarViews", "sections", "tabs", "label", "content")
+
 private fun JSONObject.resolvedKey(keyName: String): String? {
     val candidates = propertyCandidates(keyName)
-    return candidates
-        .map { "android:$it" }
-        .firstOrNull { this.has(it) }
-        ?: candidates.firstOrNull { this.has(it) }
+    val platformKeys = if (keyName == "nodeId" || keyName == "schemaVersion") {
+        emptyList()
+    } else {
+        candidates.map { "android:$it" }
+    }
+    return (platformKeys + candidates).firstOrNull { this.has(it) }
 }
 
-fun JSONObject.has(keyName: String): Boolean = resolvedKey(keyName) != null
+fun JSONObject.has(keyName: String): Boolean = resolvedValue(keyName) != null
 
-fun JSONObject.getString(keyName: String): String =
-    getString(resolvedKey(keyName) ?: keyName)
+fun JSONObject.getString(keyName: String): String {
+    val source = resolvedKey(keyName) ?: return getString(keyName)
+    return if (isNull(source)) "" else getString(source)
+}
 
 fun JSONObject.optString(keyName: String, fallback: String): String {
     val resolvedKey = resolvedKey(keyName) ?: return fallback
-    return optString(resolvedKey, fallback)
+    return if (isNull(resolvedKey)) fallback else optString(resolvedKey, fallback)
 }
 
 fun JSONObject.getDouble(keyName: String): Double =
@@ -62,13 +69,55 @@ fun JSONObject.optBoolean(keyName: String, fallback: Boolean): Boolean {
 }
 
 fun JSONObject.optPlatformValue(keyName: String): Any? =
-    resolvedKey(keyName)?.let(::opt)
+    resolvedKey(keyName)?.let(::opt)?.let(::resolvePlatformValue)
 
-fun JSONObject.getJSONArray(keyName: String): JSONArray =
-    resolvedKey(keyName)?.let(::getJSONArray) ?: JSONArray()
+fun JSONObject.getJSONArray(keyName: String): JSONArray {
+    val source = resolvedKey(keyName) ?: return JSONArray()
+    if (isNull(source)) return JSONArray()
+    val array = getJSONArray(source)
+    return if (keyName in descriptorArrayKeys) array else resolvePlatformValue(array) as JSONArray
+}
 
-fun JSONObject.getJSONObject(keyName: String): JSONObject =
-    resolvedKey(keyName)?.let(::getJSONObject) ?: JSONObject()
+fun JSONObject.getJSONObject(keyName: String): JSONObject {
+    val source = resolvedKey(keyName) ?: return JSONObject()
+    if (isNull(source)) return JSONObject()
+    val objectValue = getJSONObject(source)
+    // Child view descriptors retain both profiles for their own validation.
+    return if (keyName in descriptorObjectKeys) {
+        objectValue
+    } else {
+        resolvePlatformValue(objectValue) as JSONObject
+    }
+}
+
+private fun resolvePlatformValue(value: Any): Any = when (value) {
+    is JSONObject -> {
+        val prefix = "android:"
+        val keys = value.keys().asSequence().mapNotNull { key ->
+            when {
+                key.startsWith(prefix) && key.length > prefix.length -> key.removePrefix(prefix)
+                key.startsWith("ios:") || key.startsWith(prefix) -> null
+                else -> key
+            }
+        }.toMutableSet()
+        for ((canonical, aliases) in canonicalPropertyAliases) {
+            if (canonical in keys || aliases.any { it in keys }) {
+                keys.add(canonical)
+                keys.addAll(aliases)
+            }
+        }
+        JSONObject().apply {
+            keys.forEach { key ->
+                val source = value.resolvedKey(key)
+                if (source != null) put(key, resolvePlatformValue(value.get(source)))
+            }
+        }
+    }
+    is JSONArray -> JSONArray().apply {
+        for (index in 0 until value.length()) put(resolvePlatformValue(value.get(index)))
+    }
+    else -> value
+}
 
 private val supportedViewTypes = setOf(
     "divider",
@@ -101,12 +150,12 @@ private val supportedViewTypes = setOf(
  * descriptors fail with [ViewContentDescriptorException] and a JSON-style descriptor path.
  */
 fun validateViewContentDescriptor(viewContent: JSONObject) {
-    if (!viewContent.has(keyName = "schemaVersion")) return
+    if (!viewContent.has("schemaVersion")) return
     validateVersionedViewContent(viewContent, path = "$")
 }
 
 private fun validateVersionedViewContent(viewContent: JSONObject, path: String) {
-    if (viewContent.has(keyName = "schemaVersion")) {
+    if (viewContent.has("schemaVersion")) {
         val schemaVersion = viewContent.requireString(keyName = "schemaVersion", parentPath = path)
         if (schemaVersion != "1.0.0") {
             throw ViewContentDescriptorException(

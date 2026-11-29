@@ -347,8 +347,8 @@ private fun isVisible(viewContent: JSONObject, customContentDataProvider: Custom
         when (ruleName) {
             "daily" -> {
 
-                val startTimeOfDayString = visibilityRule.getString(keyName = "starts")
-                val endTimeOfDayString = visibilityRule.getString(keyName = "end")
+                val startTimeOfDayString = visibilityRule.optString(keyName = "starts", fallback = "")
+                val endTimeOfDayString = visibilityRule.optString(keyName = "end", fallback = "")
 
                 val dateFormatter = SimpleDateFormat("HH:mm", Locale.US)
 
@@ -381,23 +381,19 @@ private fun isVisible(viewContent: JSONObject, customContentDataProvider: Custom
             }
 
             "schedule" -> {
-                val scheduleStartString = visibilityRule.getString(keyName = "starts")
-                val scheduleDuration = visibilityRule.getDouble(keyName = "duration")
+                val scheduleStartString = visibilityRule.optString(keyName = "starts", fallback = "")
+                val scheduleDuration = visibilityRule.optDouble(keyName = "duration", fallback = Double.NaN)
 
                 val dateFormatter = SimpleDateFormat("MM/dd/yyyy HH:mm:ss", Locale.US)
 
                 if (scheduleStartString.isNotEmpty()) {
                     val scheduledStart = dateFormatter.parse(scheduleStartString)
-
-                    val now = Date()
-
-                    val visibility = now >= scheduledStart
-
-                    if (scheduledStart?.time != null) {
-                        val scheduledEnd =
-                            Date(scheduledStart.time + (scheduleDuration * 60 * 1000).toLong())
-
-                        isVisible = visibility && now < scheduledEnd
+                    if (scheduledStart != null) {
+                        val now = Date()
+                        val scheduledEnd = scheduleDuration.takeIf { it.isFinite() }?.let {
+                            Date(scheduledStart.time + (it * 60 * 1000).toLong())
+                        }
+                        isVisible = now >= scheduledStart && (scheduledEnd == null || now < scheduledEnd)
                     }
                 }
             }

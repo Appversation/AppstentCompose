@@ -3,10 +3,37 @@ package com.appversation.appstentcompose
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ViewContentDescriptorValidationTest {
+    @Test
+    fun platformAliasesAndNestedValuesResolveBeforeReading() {
+        val descriptor = JSONObject("""
+            {"schemaVersion":"1.0.0","type":"text","text":"Base","ios:text":"Apple",
+             "textAlignment":"leading","android:text_alignment":"trailing",
+             "width":32,"android:width":null,
+             "shadow":{"radius":2,"android:radius":8},
+             "tapHandlerData":{"items":[{"percent_width":0.5,"android:percentWidth":null,"android:percent_width":0.8}]}}
+        """.trimIndent())
+        validateViewContentDescriptor(descriptor)
+        assertEquals("Base", descriptor.getString(keyName = "text"))
+        assertEquals("trailing", descriptor.getString(keyName = "textAlignment"))
+        assertFalse(descriptor.has(keyName = "width"))
+        val shadow = descriptor.optPlatformValue("shadow") as JSONObject
+        assertEquals(8, shadow.getInt("radius"))
+        val payloadItem = descriptor.getJSONObject(keyName = "tapHandlerData")
+            .getJSONArray("items").getJSONObject(0)
+        assertEquals(JSONObject.NULL, payloadItem.get("percent_width"))
+        assertEquals(2, descriptor.getJSONObject("shadow").getInt("radius"))
+
+        descriptor.put("android:text", JSONObject.NULL)
+        assertThrows(ViewContentDescriptorException::class.java) {
+            validateViewContentDescriptor(descriptor)
+        }
+    }
+
     @Test
     fun unversionedDescriptorsRetainPermissiveParsing() {
         validateViewContentDescriptor(JSONObject().put("views", JSONArray().put(JSONObject())))

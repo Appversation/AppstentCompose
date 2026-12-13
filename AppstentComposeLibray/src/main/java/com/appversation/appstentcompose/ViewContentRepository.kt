@@ -1,5 +1,6 @@
 package com.appversation.appstentcompose
 
+import android.content.Context
 import com.appversation.appstentcompose.RequestHandler.requestGET
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -24,6 +26,15 @@ class ViewContentRepository(val scope: CoroutineScope = CoroutineScope(Dispatche
     // Base URL for content
     val contentURL: String
         get() = NetworkConstants.BASE_URL + ModuleConfigs.deploymentStageName + NetworkConstants.CONTENT_URL
+
+    internal fun localizationScope() = CatalogRequestScope(
+        contentURL, ModuleConfigs.normalizedContentEnvironment, ModuleConfigs.apiKey,
+    )
+
+    /** Load published catalogs for this environment, with offline cache reuse. */
+    suspend fun loadLocalization(context: Context, preferredLocales: List<String>): AppstentLocalization =
+        RemoteStringCatalogs(File(context.applicationContext.cacheDir, "appstent-localization-v1"))
+            .load(localizationScope(), preferredLocales)
 
     /**
      * Get content for a specific content ID

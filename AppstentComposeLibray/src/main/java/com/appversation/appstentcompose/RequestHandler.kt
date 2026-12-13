@@ -87,9 +87,18 @@ object RequestHandler {
     }
 
     @Throws(IOException::class)
-    internal fun requestGETResponse(url: URL, additionalHeaders: Map<String, String> = HashMap()): HttpResponse {
+    internal fun requestGETResponse(
+        url: URL,
+        additionalHeaders: Map<String, String> = HashMap(),
+        timeoutMillis: Int = 0,
+    ): HttpResponse {
         val con = (url.openConnection() as HttpURLConnection)
         try {
+            if (timeoutMillis > 0) {
+                con.connectTimeout = timeoutMillis
+                con.readTimeout = timeoutMillis
+                con.instanceFollowRedirects = false
+            }
             additionalHeaders.forEach {
                 con.setRequestProperty(it.key, it.value)
             }

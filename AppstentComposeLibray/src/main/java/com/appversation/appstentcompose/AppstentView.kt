@@ -146,6 +146,39 @@ fun AppstentView(
     actionHandlerProvider: ActionHandlerProvider? = null,
     handlesTapActions: Boolean = true,
 ) {
+    val localization = LocalAppstentLocalization.current
+    val descriptorFingerprint = viewContent.toString()
+    val localeCandidates = localization?.candidates
+    val localized = remember(descriptorFingerprint, localization, localeCandidates) {
+        localization?.resolveView(viewContent) ?: viewContent
+    }
+    RenderAppstentView(localized, modifier, navController, customContentDataProvider, actionHandlerProvider, handlesTapActions)
+}
+
+/** Use bundled string catalogs for the document and its includes and routes. */
+@Composable
+fun AppstentView(
+    viewContent: JSONObject,
+    localization: AppstentLocalization,
+    modifier: Modifier = Modifier,
+    navController: NavHostController? = null,
+    customContentDataProvider: CustomContentDataProvider? = null,
+    actionHandlerProvider: ActionHandlerProvider? = null,
+) {
+    CompositionLocalProvider(LocalAppstentLocalization provides localization) {
+        AppstentView(viewContent, modifier, navController, customContentDataProvider, actionHandlerProvider)
+    }
+}
+
+@Composable
+private fun RenderAppstentView(
+    viewContent: JSONObject,
+    modifier: Modifier,
+    navController: NavHostController?,
+    customContentDataProvider: CustomContentDataProvider?,
+    actionHandlerProvider: ActionHandlerProvider?,
+    handlesTapActions: Boolean,
+) {
     val descriptorFingerprint = viewContent.toString()
     remember(descriptorFingerprint) {
         validateViewContentDescriptor(viewContent)
